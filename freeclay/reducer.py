@@ -47,9 +47,10 @@ class Reducer:
         self.vertex_ids = {v:i for i,v in enumerate(self.vertices)}
         self.parents = list(range(len(self.vertices)))
         self.reference_faces = [tuple(self.vertex_ids[v] for v in f.verts) for f in self.bm.faces]
+        self.reference_positions = [v.co.copy() for v in self.vertices]
         self.tree = KDTree(len(self.vertices))
-        for i, v in enumerate(self.vertices):
-            self.tree.insert(v.co, i)
+        for i, position in enumerate(self.reference_positions):
+            self.tree.insert(position, i)
         self.tree.balance()
         self.quadrics = {}
         self.mask = self.bm.verts.layers.float.get('.sculpt_mask')
@@ -233,7 +234,8 @@ class Reducer:
         # Follow the hit triangle's surviving vertices. Nearest surviving vertex
         # alone can jump onto a second, very close shell after prior collapses.
         hit=self.reference.find_nearest(center)
-        anchors=[self._representative(i) for i in self.reference_faces[hit[2]]] if hit[0] is not None else []
+        hit_face = self.reference_faces[hit[2]] if hit[0] is not None else ()
+        anchors=[self._representative(i) for i in hit_face]
         anchors=[v for v in anchors if v in candidates]
         seed=min(anchors,key=lambda v:(v.co-center).length_squared) if anchors else None
         active, pending = set(), [seed] if seed in candidates else []
@@ -246,7 +248,15 @@ class Reducer:
                            if e.other_vert(v) in candidates and e.other_vert(v) not in active)
         feature_cos = math.cos(math.radians(42.0))
         tolerance = radius*(0.001 + 0.012*(1.0-preserve))
-        target_length = radius*(0.11+0.23*strength)
+        target_length = radius * (0.11 + 0.23 * strength)
+        if hit_face:
+            # Estimate spacing on the stroke's original surface. Measuring
+            # newly collapsed edges here would raise the cutoff with each dab.
+            a, b, c = (self.reference_positions[i] for i in hit_face)
+            local_spacing = sorted(((a-b).length, (b-c).length, (c-a).length))[1]
+            coarse_limit = min(local_spacing * (0.75 + 0.9 * strength),
+                               radius * (0.35 + 0.4 * strength))
+            target_length = max(target_length, coarse_limit)
         edges = {e for v in active for e in v.link_edges
                  if all(w in active for w in e.verts) and len(e.link_faces)==2
                  and all(len(f.verts)==3 for f in e.link_faces)}

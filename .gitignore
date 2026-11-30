@@ -8,6 +8,7 @@ __pycache__/
 !/dist/freeclay-0.1.5.zip
 !/dist/freeclay-0.1.6.zip
 !/dist/freeclay-0.1.7.zip
+!/dist/freeclay-0.1.8.zip
 /tools/probe_*.py
 *.blend
 *.blend[0-9]

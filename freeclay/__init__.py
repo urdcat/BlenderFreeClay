@@ -1,6 +1,6 @@
 """FreeClay: a small, reversible clay workspace and conservative Reduce brush."""
 bl_info = {'name':'FreeClay — Gentle Reduce', 'author':'FreeClay prototype',
-           'version':(0,1,7), 'blender':(5,2,0), 'category':'Sculpt',
+           'version':(0,1,8), 'blender':(5,2,0), 'category':'Sculpt',
            'description':'Paint away excess topology without smoothing your shape'}
 
 import math

@@ -199,6 +199,58 @@ def test_thin_shell_and_edges():
                             'before_faces':count,'after_faces':len(mesh.polygons)})
 
 
+def test_coarse_reduce():
+    # At the default strength and this radius, every edge is longer than
+    # the 0.1.7 cutoff, even on a flat patch with plenty of room to collapse.
+    mesh = bpy.data.meshes.new('Coarse double sheet')
+    bm = bmesh.new()
+    try:
+        for z in (0, -.004):
+            verts = bmesh.ops.create_grid(bm, x_segments=10, y_segments=10, size=1)['verts']
+            for vert in verts:
+                vert.co.z = z
+        bmesh.ops.triangulate(bm, faces=list(bm.faces))
+        perimeter = {frozenset(tuple(v.co) for v in e.verts) for e in bm.edges if e.is_boundary}
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+
+    center = Vector((.04, .03, 0))
+    radius = .52
+    before = {tuple(v.co) for v in mesh.vertices}
+    face_count = len(mesh.polygons)
+    mask = mesh.attributes.new('.sculpt_mask', 'FLOAT', 'POINT')
+    protected = set()
+    for vert in mesh.vertices:
+        if vert.co.z < 0 or (vert.co - center).length > radius:
+            protected.add(tuple(vert.co))
+        elif vert.co.x < -.1:
+            mask.data[vert.index].value = 1
+            protected.add(tuple(vert.co))
+
+    reducer = Reducer(mesh)
+    try:
+        result = reducer.dab(center, radius, (0, 0, -1))
+        reducer.write_mesh(mesh)
+    finally:
+        reducer.close()
+
+    surviving = {tuple(v.co) for v in mesh.vertices}
+    assert 0 < result['collapsed'] and len(mesh.polygons) < face_count, result
+    assert protected <= surviving <= before
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        assert all(e.is_manifold or e.is_boundary for e in bm.edges)
+        assert {frozenset(tuple(v.co) for v in e.verts) for e in bm.edges if e.is_boundary} == perimeter
+        assert all(face.calc_area() > 1e-14 for face in bm.faces)
+    finally:
+        bm.free()
+    report['tests'].append({'name': 'coarse surface at default Reduce strength',
+                            'passed': True, 'faces_before': face_count,
+                            'faces_after': len(mesh.polygons), 'dab': result})
+
+
 def test_mirrored_reduce():
     mesh=make_sphere(6)
     before=len(mesh.polygons)
@@ -259,6 +311,7 @@ try:
     original,reduced=test_reduction()
     test_mask_and_back_shell()
     test_thin_shell_and_edges()
+    test_coarse_reduce()
     test_mirrored_reduce()
     test_grab_deformation()
     test_scale_cancel_and_session()
